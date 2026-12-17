@@ -11,16 +11,19 @@ on:
       rounds:
         description: Rounds per job
         default: "6"
+      bench:
+        description: "fetch: fetch and idle GC cost (bench.sh, A = base, B = head); wait: wait of the next command during an idle GC (wait.sh, A = previous head, B = head)"
+        default: fetch
 
 permissions:
   contents: read
 
 env:
   BAZEL_REPO: devhusdk/bazel
-  # A: dx-9.4.0-dx29, the base of devhusdk/bazel#51
-  SHA_A: b005aaf824309a9883887f5944f284e805238867
+  # A: dx-9.4.0-dx29, the base of devhusdk/bazel#51, or for the wait bench its previous head
+  SHA_A: ${{ inputs.bench == 'wait' && '6f9a4d8540263119d5c339d167cac990c7c0828f' || 'b005aaf824309a9883887f5944f284e805238867' }}
   # B: the head of devhusdk/bazel#51
-  SHA_B: 6f9a4d8540263119d5c339d167cac990c7c0828f
+  SHA_B: f738d5cdfac603ac95227b7bf7edc5d48f205e10
 
 jobs:
   setup:
@@ -93,7 +96,7 @@ jobs:
       - name: Bench
         env:
           BENCH_ROOT: /mnt/bench
-        run: harness/bench/bench.sh "$PWD/bins" "$RUNNER_TEMP/res" "${{ matrix.shard }}" "${{ inputs.rounds }}"
+        run: harness/bench/${{ inputs.bench == 'wait' && 'wait.sh' || 'bench.sh' }} "$PWD/bins" "$RUNNER_TEMP/res" "${{ matrix.shard }}" "${{ inputs.rounds }}"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -111,7 +114,7 @@ jobs:
           pattern: res-*
           path: res
       - run: |
-          python3 bench/summarize.py res/*/results.tsv | tee summary.md >> "$GITHUB_STEP_SUMMARY"
+          python3 bench/${{ inputs.bench == 'wait' && 'summarize_wait.py' || 'summarize.py' }} res/*/results.tsv | tee summary.md >> "$GITHUB_STEP_SUMMARY"
           awk 'FNR > 1 || NR == 1' res/*/results.tsv > all-results.tsv
       - uses: actions/upload-artifact@v4
         with:
