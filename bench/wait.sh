@@ -8,8 +8,8 @@
 # fetch, then 5 edits to the rule's .bzl file), and snapshots it. Then, for each delay, it restores
 # the snapshot, starts a fresh server with a fetch that sets --repo_contents_cache_gc_idle_delay=0s,
 # so that the idle GC starts sharing the entries as the fetch ends, waits for the delay and times
-# `bazel info`, which waits for the idle task to stop. `idle` times the same command while no GC
-# runs.
+# `bazel query //:BUILD.bazel`, which the server runs only once the idle task stops. `idle` times
+# the same command while no GC runs.
 set -u
 
 BINDIR=$1 OUT=$2 SHARD=$3 ROUNDS=$4
@@ -67,14 +67,14 @@ run() {
   cp -a "$R/rcc" "$R/snap"
   local t0 t1 rc
   "${bz[@]}" fetch "${flags[@]}" --repo=@big >> "$log" 2>&1
-  t0=$(now); "${bz[@]}" info "${flags[@]}" output_base >> "$log" 2>&1; rc=$?; t1=$(now)
+  t0=$(now); "${bz[@]}" query "${flags[@]}" //:BUILD.bazel >> "$log" 2>&1; rc=$?; t1=$(now)
   record "$r" "$w" "$v" idle "$rc" "$(elapsed "$t0" "$t1")"
   for d in "${DELAYS[@]}"; do
     "${bz[@]}" shutdown >> "$log" 2>&1
     wipe "$R/rcc"; cp -a "$R/snap" "$R/rcc"
     "${bz[@]}" fetch "${flags[@]}" --repo=@big --repo_contents_cache_gc_idle_delay=0s >> "$log" 2>&1
     sleep "$d"
-    t0=$(now); "${bz[@]}" info "${flags[@]}" output_base >> "$log" 2>&1; rc=$?; t1=$(now)
+    t0=$(now); "${bz[@]}" query "${flags[@]}" //:BUILD.bazel >> "$log" 2>&1; rc=$?; t1=$(now)
     record "$r" "$w" "$v" "$d" "$rc" "$(elapsed "$t0" "$t1")"
   done
   "${bz[@]}" shutdown >> "$log" 2>&1

@@ -41,10 +41,10 @@ logs are uploaded as artifacts.
 ## Wait of the next command during an idle GC
 
 `wait.sh` (dispatch with `bench: wait`) compares the previous head of #51 (A, `6f9a4d8540`), whose
-GC can't be interrupted while it hashes and deletes, with the head (B, `f738d5cdfa`). Each run
-fills a read-only cache with 6 identical entries of a workload and snapshots it. For each delay, it
-restores the snapshot into a fresh server, runs a fetch with `--repo_contents_cache_gc_idle_delay=0s`
-so that the idle GC starts sharing as the fetch ends, waits for the delay, and times `bazel info`,
-which waits until the idle GC stops. `no GC running` times the same command without a GC. The
-summary reports the medians per binary, the median of the per-round differences B - A, and the
-range of the 1-minute load average.
+GC can't be interrupted while it hashes and deletes, with the head (B, `f738d5cdfa`). Each run fills
+a read-only cache with 6 identical entries of a workload and snapshots it. For each delay, it
+restores the snapshot into a fresh server, runs a fetch with
+`--repo_contents_cache_gc_idle_delay=0s` so that the idle GC starts sharing as the fetch ends, waits
+for the delay, and times `bazel query //:BUILD.bazel`, which the server runs only once the idle GC
+stops. `no GC running` times the same command without a GC. The summary reports the medians per
+binary, the median of the per-round differences B - A, and the range of the 1-minute load average.

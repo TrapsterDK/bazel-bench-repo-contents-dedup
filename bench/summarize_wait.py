@@ -17,7 +17,7 @@ for path in sys.argv[1:]:
             waits[key] = float(row["wall_s"])
             loads.append(float(row["load1"]))
 
-print("| workload | `bazel info` issued | A median (s) | B median (s) | median of B - A per round (s) | B - A min / max (s) | rounds |")
+print("| workload | `bazel query` issued | A median (s) | B median (s) | median of B - A per round (s) | B - A min / max (s) | rounds |")
 print("|---|---|---|---|---|---|---|")
 by_delay = collections.defaultdict(set)
 for w, d, s, r, v in waits:
