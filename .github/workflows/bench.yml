@@ -1,0 +1,121 @@
+# Benchmarks devhusdk/bazel#51 (repo contents cache: idle GC shares identical read-only entries).
+# See README.md for the binaries, workloads and steps.
+name: bench
+
+on:
+  workflow_dispatch:
+    inputs:
+      shards:
+        description: Benchmark jobs (each runs ROUNDS rounds of every workload and binary)
+        default: "2"
+      rounds:
+        description: Rounds per job
+        default: "6"
+
+permissions:
+  contents: read
+
+env:
+  BAZEL_REPO: devhusdk/bazel
+  # A: dx-9.4.0-dx29, the base of devhusdk/bazel#51
+  SHA_A: b005aaf824309a9883887f5944f284e805238867
+  # B: the head of devhusdk/bazel#51
+  SHA_B: 6f9a4d8540263119d5c339d167cac990c7c0828f
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.s.outputs.shards }}
+    steps:
+      - id: s
+        run: echo "shards=$(python3 -c 'import json,sys; print(json.dumps(list(range(int(sys.argv[1])))))' '${{ inputs.shards }}')" >> "$GITHUB_OUTPUT"
+
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [A, B]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - id: sha
+        run: echo "sha=${{ env[format('SHA_{0}', matrix.variant)] }}" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: out
+          key: bazel-bin-v1-${{ runner.os }}-${{ steps.sha.outputs.sha }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.BAZEL_REPO }}
+          ref: ${{ steps.sha.outputs.sha }}
+          path: src
+      - if: steps.cache.outputs.cache-hit != 'true'
+        name: Build Bazel
+        working-directory: src
+        run: |
+          bazel build -c opt --color=no --curses=no //src:bazel
+          mkdir -p ../out && cp bazel-bin/src/bazel ../out/
+          ../out/bazel --nohome_rc --output_user_root="$RUNNER_TEMP/v" version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bazel-${{ matrix.variant }}
+          path: out/*
+
+  bench:
+    needs: [setup, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.setup.outputs.shards) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bazel-*
+          path: bins
+      - name: Arrange binaries
+        run: |
+          for v in A B; do mv "bins/bazel-$v" "bins/$v"; chmod +x bins/$v/bazel; done
+          ls -l bins/*
+      - name: Mount tmpfs
+        run: |
+          sudo mkdir -p /mnt/bench
+          sudo mount -t tmpfs -o size=9g tmpfs /mnt/bench
+          sudo chown "$(id -u):$(id -g)" /mnt/bench
+          df -h /mnt/bench; nproc; free -g
+      - name: Bench
+        env:
+          BENCH_ROOT: /mnt/bench
+        run: harness/bench/bench.sh "$PWD/bins" "$RUNNER_TEMP/res" "${{ matrix.shard }}" "${{ inputs.rounds }}"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: res-${{ matrix.shard }}
+          path: ${{ runner.temp }}/res
+
+  summarize:
+    needs: bench
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: res-*
+          path: res
+      - run: |
+          python3 bench/summarize.py res/*/results.tsv | tee summary.md >> "$GITHUB_STEP_SUMMARY"
+          awk 'FNR > 1 || NR == 1' res/*/results.tsv > all-results.tsv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: summary
+          path: |
+            summary.md
+            all-results.tsv
