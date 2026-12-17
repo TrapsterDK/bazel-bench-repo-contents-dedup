@@ -43,9 +43,9 @@ for workload in ("large", "small"):
     b = [st for (s, r, w, v), st in runs.items() if w == workload and v == "B" and "gc" in st]
     gc = [st["gc"][0] for st in b]
     print(
-        f"| {workload} | {statistics.median(st['edit5'][1] for st in a):,}"
-        f" | {statistics.median(st['edit5'][1] for st in b):,}"
-        f" | {statistics.median(st['gc'][1] for st in b):,}"
+        f"| {workload} | {int(statistics.median(st['edit5'][1] for st in a)):,}"
+        f" | {int(statistics.median(st['edit5'][1] for st in b)):,}"
+        f" | {int(statistics.median(st['gc'][1] for st in b)):,}"
         f" | {statistics.median(gc):.2f} ({min(gc):.2f}-{max(gc):.2f}) |"
     )
 
